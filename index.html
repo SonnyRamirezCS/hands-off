@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hands Off">
+<meta name="theme-color" content="#121316">
+<title>Hands Off</title>
+<style>
+:root{--bg:#121316;--card:#1d1f24;--line:#2c2f36;--ink:#f5f5f3;--mute:#9b9ea6;--red:#ff3b30;--amber:#ff9f0a;--go:#30d158;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:520px;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;padding:max(18px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;touch-action:manipulation}
+input,textarea,select{-webkit-user-select:text;user-select:text}
+section{display:none}
+body[data-s=setup] #setup,body[data-s=count] #count,body[data-s=focus] #focus,body[data-s=break] #brk,body[data-s=warn] #warn,body[data-s=alarm] #alarm,body[data-s=resume] #resume,body[data-s=summary] #summary,body[data-s=history] #history{display:block}
+body.insess .presess,body:not(.insess) .insess-only,body[data-place=library] .homeonly,body[data-place=home] .libonly{display:none}
+h1{font-size:40px;line-height:1.05;margin:8px 0 6px;letter-spacing:-.02em}
+h2{font-size:18px;margin:0;padding:16px 0 4px}
+p{margin:0 0 12px}
+.center{text-align:center}.mute{color:var(--mute)}.small{font-size:14px}
+.btn{display:block;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit;font:600 16px system-ui,sans-serif;margin-top:10px}
+.btn.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.field{width:100%;font:16px system-ui,sans-serif;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.clock{font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-s="setup" data-place="home">
+
+<style>
+#go{display:block;width:min(56vw,220px);aspect-ratio:1;margin:12px auto 18px;border-radius:50%;border:0;background:var(--go);color:#062b12;font:800 30px/1 -apple-system,system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 0 0 10px rgba(48,209,88,.18),0 0 0 22px rgba(48,209,88,.07)}
+#go:disabled{background:#33363d;color:#7d8088;box-shadow:none}
+#msg{min-height:22px}
+.card{background:var(--card);border-radius:18px;padding:2px 16px 4px;margin:0 0 14px}
+.row{padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.lbl{display:block;font-weight:600;margin-bottom:8px}
+#pinIn{font-size:22px;letter-spacing:.4em}
+.seg{display:flex;flex-wrap:wrap;background:var(--bg);border-radius:12px;padding:3px;gap:3px}
+.seg label{flex:1 0 auto;position:relative}
+.seg input{position:absolute;opacity:0;inset:0;margin:0}
+.seg span{display:block;text-align:center;padding:10px 10px;border-radius:9px;color:var(--mute);font-size:15px}
+.seg input:checked+span{background:var(--ink);color:var(--bg);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--red)}
+#setup[data-mode=timer] .pomo,#setup[data-mode=pomodoro] .timer,#setup[data-mode=open] .pomo,#setup[data-mode=open] .timer,#setup:not([data-pack=pet]) .pet,#setup:not([data-pack=custom]) .custom{display:none}
+</style>
+<section id="setup">
+  <h1>Hands Off</h1>
+  <p class="mute">Phone down while you study. Pick it up and it tells you off, then sets off an alarm if you don't put it back.</p>
+  <button id="go" disabled>START</button>
+  <p id="msg" class="center mute"></p>
+  <div class="card">
+    <h2>Session</h2>
+    <div class="row"><span class="lbl">Mode</span><div class="seg" data-k="mode"></div></div>
+    <div class="row timer"><span class="lbl">Length (minutes)</span><div class="seg" data-k="len"></div></div>
+    <div class="row pomo"><span class="lbl">Focus (minutes)</span><div class="seg" data-k="pf"></div></div>
+    <div class="row pomo"><span class="lbl">Break (minutes)</span><div class="seg" data-k="pb"></div></div>
+    <div class="row pomo"><span class="lbl">Rounds</span><div class="seg" data-k="pr"></div></div>
+    <div class="row"><span class="lbl">Where are you?</span><div class="seg" data-k="place"></div><p class="mute small" id="placeNote" style="margin:8px 0 0"></p></div>
+    <div class="row"><label class="lbl" for="pinIn">PIN to end a session early (4 to 6 digits)</label><input id="pinIn" class="field" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••"></div>
+  </div>
+  <div class="card">
+    <h2>Voice</h2>
+    <div class="row"><span class="lbl">Personality</span><div class="seg" data-k="pack"></div></div>
+    <div class="row custom"><label class="lbl" for="customIn">Your own lines, one per line</label><textarea id="customIn" class="field" rows="4" placeholder="Put it down, Sonny."></textarea><p class="mute small" style="margin:8px 0 0">Your lines are read by the phone voice. Everything else uses the Coach recordings.</p></div>
+    <div class="row pet"><span class="lbl">Pet</span><div class="seg" data-k="pet"></div></div>
+    <div class="row"><label class="lbl" for="nameIn">What it calls you</label><input id="nameIn" class="field" type="text" autocomplete="off" maxlength="30"><p class="mute small" style="margin:8px 0 0">The recorded voices say "Sonny". With a different name, lines that use it switch to the phone voice.</p></div>
+    <div class="row"><label class="lbl" for="voiceIn">Voice</label><select id="voiceIn" class="field"><option value="">Natural (recorded)</option></select><button class="btn" id="preview">Hear a sample</button></div>
+  </div>
+  <div class="card">
+    <h2>Rules</h2>
+    <div class="row"><span class="lbl">Sensitivity</span><div class="seg" data-k="sens"></div></div>
+    <div class="row"><span class="lbl">Seconds to put it back before the alarm</span><div class="seg" data-k="warn"></div></div>
+    <div class="row"><span class="lbl">Seconds to set it down at the start</span><div class="seg" data-k="delay"></div></div>
+  </div>
+  <button class="btn" id="toHist">History</button>
+  <p class="mute small" style="margin-top:14px">Change songs from Control Center without picking the phone up. Keep this page open and the volume up. If the voice is quiet or silent, turn off silent mode.</p>
+</section>
+
+<style>
+.big{font-size:min(42vw,200px);font-weight:800;text-align:center;line-height:1;margin:14vh 0 16px;font-variant-numeric:tabular-nums}
+</style>
+<section id="count">
+  <div class="big" id="cn">10</div>
+  <p class="center">Set it down and let go.<br><span class="mute">Keep this page open. Change songs from Control Center.</span></p>
+  <button class="btn presess" id="cancel">Cancel</button>
+  <button class="btn endbtn insess-only">End session</button>
+</section>
+
+<style>
+.lab{text-align:center;color:var(--mute);margin:5vh 0 10px}
+.dial{position:relative;width:min(78vw,300px);aspect-ratio:1;margin:0 auto 18px}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.dial circle{fill:none;stroke-width:5}
+.trk{stroke:var(--line)}
+.prg{stroke:var(--go);stroke-linecap:round;stroke-dasharray:289.03;stroke-dashoffset:289.03}
+.dial .clock{position:absolute;inset:0;display:grid;place-items:center;font-size:min(15vw,64px)}
+.meter{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:12px auto 10px;max-width:240px}
+.meter i{display:block;height:100%;width:0;background:var(--go)}
+.hint{background:var(--card);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--mute);margin-top:16px}
+</style>
+<section id="focus">
+  <p class="lab" id="fl"></p>
+  <div class="dial"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="trk"/><circle cx="50" cy="50" r="46" class="prg" id="prog"/></svg><div class="clock" id="ft">0:00</div></div>
+  <p class="center" id="fst">Hold still, calibrating</p>
+  <div class="meter"><i id="mt"></i></div>
+  <p class="center mute" id="fs"></p>
+  <p class="hint">Music: swipe down from the top right corner for Control Center. Don't pick the phone up.</p>
+  <button class="btn endbtn">End session</button>
+</section>
+
+<style>
+body[data-s=break]{background:#0f2a1c}
+.big2{font-size:min(24vw,104px);text-align:center;margin:10px 0 14px}
+</style>
+<section id="brk">
+  <p class="lab" id="bl"></p>
+  <h1 class="center">Break</h1>
+  <div class="clock big2" id="bt">5:00</div>
+  <p class="center">Phone's free. Come back to this page when the timer's up.</p>
+  <button class="btn" id="skip">Skip break</button>
+  <button class="btn endbtn">End session</button>
+</section>
+
+<style>
+body[data-s=warn]{background:var(--amber);color:#1b1200}
+body[data-s=alarm]{animation:flash .5s steps(1) infinite}
+@keyframes flash{0%{background:var(--red);color:#fff}50%{background:#fff;color:var(--red)}}
+.shout{font-size:min(17vw,80px);font-weight:900;line-height:.95;text-align:center;margin:12vh 0 18px}
+#warn .btn,#alarm .btn{border-color:currentColor}
+</style>
+<section id="warn">
+  <div class="shout">PUT IT<br>DOWN</div>
+  <p class="center homeonly">Alarm in <b id="wn">10</b></p>
+  <p class="center libonly">Set it down and hold still. The voice keeps going until you do.</p>
+  <button class="btn endbtn">End session</button>
+</section>
+<section id="alarm">
+  <div class="shout">PUT IT<br>DOWN</div>
+  <p class="center">Set it down and hold still to stop the alarm.</p>
+  <button class="btn endbtn">End session</button>
+</section>
+
+<section id="resume">
+  <h1 style="margin-top:10vh">Session still running</h1>
+  <p class="mute">You left in the middle of a session, so that counts as a pickup. Tap resume, then set the phone down.</p>
+  <button class="btn solid" id="resumeBtn">Resume</button>
+  <button class="btn endbtn">End session</button>
+</section>
+
+<style>
+.kv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.kv b{font-variant-numeric:tabular-nums}
+</style>
+<section id="summary">
+  <h1 id="sumTitle" style="margin-top:5vh">Session done</h1>
+  <div class="clock" id="sumBig" style="font-size:64px;margin-top:10px">0m</div>
+  <p class="mute">focused</p>
+  <div id="sumRows"></div>
+  <button class="btn solid" id="sumDone">Done</button>
+  <button class="btn" id="sumHist">History</button>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.tile{background:var(--card);border-radius:14px;padding:12px}
+.tile b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:var(--mute)}
+.bars{display:grid;gap:8px;margin:8px 0}
+.bar{display:grid;grid-template-columns:2.6em minmax(0,1fr) 4.6em;align-items:center;gap:10px;font-size:14px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--go)}
+.bar b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.sess{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sess b{display:block;font-size:15px}
+</style>
+<section id="history">
+  <h1>History</h1>
+  <div class="tiles" id="hTiles"></div>
+  <h2>Last 7 days</h2>
+  <div class="bars" id="hBars"></div>
+  <h2>Sessions</h2>
+  <div id="hList"></div>
+  <h2>Focus Pet</h2>
+  <p class="mute small">Exports your sessions as a JSON file that Focus Pet can read once its import side is added.</p>
+  <button class="btn" id="hCopy">Copy for Focus Pet</button>
+  <button class="btn" id="hDown">Download file</button>
+  <textarea id="hOut" class="field" rows="5" readonly style="display:none;margin-top:10px"></textarea>
+  <button class="btn" id="hClear">Clear history</button>
+  <button class="btn solid" id="hBack">Back</button>
+</section>
+
+<style>
+#pinwrap{display:none;position:fixed;inset:0;z-index:5;background:#121316;color:var(--ink);padding:max(18px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom));overflow:auto}
+body.pin #pinwrap{display:block}
+#pinwrap>div{max-width:340px;margin:6vh auto 0}
+.dots{display:flex;gap:14px;justify-content:center;margin:18px 0}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid currentColor}
+.dots i.on{background:currentColor}
+.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-12px)}75%{transform:translateX(12px)}}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.keys button{height:64px;border-radius:18px;border:0;background:rgba(255,255,255,.12);color:inherit;font:500 28px system-ui,sans-serif}
+.keys button:active{background:rgba(255,255,255,.28)}
+.hold{position:relative;overflow:hidden}
+.hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,59,48,.35)}
+.hold span{position:relative}
+</style>
+<div id="pinwrap"><div>
+  <p class="center"><b>Enter your PIN to end the session</b></p>
+  <div class="dots" id="dots"></div>
+  <div class="keys" id="keys"></div>
+  <button class="btn" id="pinCancel">Keep studying</button>
+  <button class="btn hold" id="forgot"><i id="fbar"></i><span>Forgot PIN? Hold 10 seconds to end</span></button>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0');
+
+const S={pin:'',mode:'timer',len:60,pf:25,pb:5,pr:4,place:'home',pack:'coach',pet:'capybara',name:'Sonny',voice:'',custom:'',sens:'med',warn:10,delay:10};
+try{Object.assign(S,JSON.parse(localStorage.getItem('handsoff')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('handsoff',JSON.stringify(S))}catch(e){}};
+
+const LINES={
+coach:{
+  start:["Alright {n}, phone down. Let's work.","Set it down. Clock starts soon.","Phone down, {n}. Time to lock in."],
+  warn:["Phone down, {n}. You've got work to do.","Hey. Put it back. Eyes on the work.","Not now. Set it down and get back in it.","Champions don't check their phone mid set. Put it down.","Focus, {n}. Phone on the desk."],
+  left:["You left the session. Put it down and get back to it.","Where'd you go? Phone down, now."],
+  repeat:["Still waiting. Phone down.","Put it down, {n}.","Come on. Desk. Now."],
+  good:["Good. Back to it.","That's it. Keep going.","Nice. Lock back in."],
+  brk:["Good work. Take a break, you earned it.","Break time. Stretch and drink some water."],
+  back:["Break's over. Phone down, let's go.","Back to work, {n}. Put it down."],
+  done:["Session done. Good work, {n}.","That's a wrap. Nice job today."]
+},
+roast:{
+  start:["Okay genius, let's see how long you last.","Phone down. Let's pretend you're a good student today."],
+  warn:["Instagram will survive without you. Your grade won't.","Wow, a whole few minutes of focus. New record.","Nobody texted you, {n}. Put it down.","Your notifications are not that interesting. Put it down.","The reels will still be there. Your GPA might not.","Bold move picking that up with work due."],
+  left:["Oh, you left? Shocking. Get back here.","Welcome back from your little vacation. Phone down."],
+  repeat:["Still holding it? Impressive commitment to failing.","Put. It. Down.","I can do this all day. Can your grades?"],
+  good:["Look at you, following basic instructions.","Wow. Growth.","Good. Now act like you're studying."],
+  brk:["Break time. Go ahead and doomscroll, I won't judge. Much.","You survived. Take five."],
+  back:["Break's over. Back to pretending you like this class.","Okay, playtime's over. Phone down."],
+  done:["Session over. Honestly, I didn't think you'd make it.","Done. Your future self says thanks."]
+},
+harsh:{
+  start:["Phone down. No excuses.","You said you'd study. Prove it."],
+  warn:["Put it down. Now.","This is exactly how you fall behind. Put it down.","No. Not right now. Desk.","You don't get to quit this early. Put it down.","Every minute on that phone is a minute you pay for later."],
+  left:["You walked away from your own session. Get back here.","Leaving doesn't count as studying. Phone down."],
+  repeat:["Down. Now.","I'm not asking again. Put it down.","Still holding it. Weak. Put it down."],
+  good:["Fine. Now stay focused.","Good. Don't do that again."],
+  brk:["Break. Not a second longer than the timer.","Take your break. Earned, barely."],
+  back:["Break's over. Phone down. Move.","Time's up. Back to work."],
+  done:["Session complete. That's the bare minimum. Do it again tomorrow.","Done. Don't celebrate yet."]
+},
+rude:{
+  start:["Ugh, fine. Phone down, you goblin.","Let's see how long that goldfish brain lasts."],
+  warn:["Put it down, you absolute goldfish.","Oh my god, again? Put it down.","Nobody cares about your feed. Put it down.","Seriously? Toddlers have a longer attention span. Put it down.","Put the phone down before I tell everyone your screen time.","Wow. Embarrassing. Put it down."],
+  left:["Oh, you just left? Rude. Get back here, loser.","Look who crawled back. Phone down."],
+  repeat:["Still? Unbelievable. Put it down.","Put it down, clown.","Hello? Anyone home? Phone. Down."],
+  good:["Finally. Was that so hard?","Wow, he can listen. Back to work."],
+  brk:["Break time. Go touch some grass.","Fine, take a break. Don't get used to it."],
+  back:["Break's over, clown. Phone down.","Get back to work, you gremlin."],
+  done:["Session over. Shocking, you actually did it.","Done. Don't let it go to your head."]
+},
+calm:{
+  start:["Okay {n}, set the phone down and settle in.","Phone down. Let's have a good session."],
+  warn:["Hey, phone down. Back to it.","Let's set that down and refocus.","Take a breath. Phone down.","You're doing fine. Just put it back."],
+  left:["Looks like you stepped away. Set it down when you're back.","Welcome back. Phone down and let's continue."],
+  repeat:["Whenever you're ready, phone down.","Set it down, {n}.","Back to the desk."],
+  good:["Thank you. Back to it.","Nice. Keep going.","Good. You've got this."],
+  brk:["Nice work. Enjoy your break.","Break time. Rest your eyes."],
+  back:["Break's over. Phone down when you're ready.","Let's get back to it, {n}."],
+  done:["Session done. Really nice work.","All done. Be proud of that."]
+},
+pet:{
+  start:["The {p} is ready to study with you. Phone down.","Phone down. The {p} is watching."],
+  warn:["The {p} saw that. Put it down.","The {p} is disappointed in you.","Put it down. The {p} is watching.","You're making the {p} sad. Phone down.","The {p} did not sign up for this. Phone down."],
+  left:["The {p} noticed you left. Get back here.","The {p} waited for you. Phone down."],
+  repeat:["The {p} is still waiting.","Phone down. Do it for the {p}.","The {p} is staring at you."],
+  good:["The {p} is proud of you.","Good. The {p} approves.","The {p} is happy again."],
+  brk:["Break time. The {p} is taking a nap too.","Nice work. The {p} says take a break."],
+  back:["Break's over. The {p} is back at the desk.","The {p} says it's time. Phone down."],
+  done:["Session done. The {p} is so proud of you.","All done. The {p} wants a treat."]
+}};
+const PACK_VOICE={coach:{rate:1.05,pitch:1},roast:{rate:1.05,pitch:1.15},harsh:{rate:.98,pitch:.75},rude:{rate:1.12,pitch:1.05},calm:{rate:.92,pitch:1},pet:{rate:1,pitch:1.35}};
+const OPTS={
+  mode:[['timer','Timer'],['pomodoro','Pomodoro'],['open','Open-ended']],
+  len:[15,30,45,60,90,120],pf:[25,30,45,50],pb:[5,10,15],pr:[2,3,4,6],
+  place:[['home','Home'],['library','Library']],
+  pack:[['coach','Coach'],['roast','Roast'],['harsh','Harsh'],['rude','Rude'],['calm','Calm'],['pet','Pet'],['mix','Mix'],['custom','Custom']],
+  pet:[['cat','Cat'],['puppy','Puppy'],['capybara','Capybara'],['bull','Bull'],['bear','Bear']],
+  sens:[['low','Low'],['med','Medium'],['high','High']],
+  warn:[5,10,15,20],delay:[5,10,20]
+};
+// a = change in gravity direction (m/s^2), r = rotation (deg/s), both smoothed
+const TH={low:{a:2,r:40},med:{a:1,r:20},high:{a:.5,r:10}};
+
+// ---------- setup form ----------
+const setupEl=$('setup');
+const msg=m=>{$('msg').textContent=m||''};
+document.querySelectorAll('.seg[data-k]').forEach(el=>{
+  const k=el.dataset.k;
+  el.innerHTML=OPTS[k].map(o=>{const [v,t]=Array.isArray(o)?o:[o,String(o)];return `<label><input type="radio" name="${k}" value="${v}"${String(S[k])===String(v)?' checked':''}><span>${t}</span></label>`}).join('');
+  el.addEventListener('change',e=>{const v=e.target.value;S[k]=/^\d+$/.test(v)?Number(v):v;save();syncSetup()});
+});
+function syncSetup(){
+  setupEl.dataset.mode=S.mode;setupEl.dataset.pack=S.pack;
+  if(!X)document.body.dataset.place=S.place;
+  $('placeNote').textContent=S.place==='home'?"Voice warning first, then a loud siren if you don't put it back.":"Voice only, no siren. It keeps nagging until the phone is down.";
+  const ok=S.pin.length>=4;$('go').disabled=!ok;
+  if(!ok)msg('Set a PIN below to start.');else if($('msg').textContent==='Set a PIN below to start.')msg('');
+}
+$('pinIn').addEventListener('input',e=>{const c=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value!==c)e.target.value=c;S.pin=c;save();syncSetup()});
+$('nameIn').addEventListener('input',e=>{S.name=e.target.value.slice(0,30);save()});
+$('customIn').addEventListener('input',e=>{S.custom=e.target.value.slice(0,3000);save()});
+
+// ---------- voice ----------
+// recorded clips live in v/<pack>-<kind>-<i>.mp3 (pet: v/pet-<pet>-<kind>-<i>.mp3); phone voice is the fallback
+let voices=[],curPack='coach',lastLine='',actx=null,curSrc=null,sayTok=0;
+const clips=new Map();
+function loadVoices(){
+  if(!('speechSynthesis' in window))return;
+  voices=speechSynthesis.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang));
+  const sel=$('voiceIn');
+  sel.innerHTML='<option value="">Natural (recorded)</option>'+voices.map((v,i)=>`<option value="${i}">Phone: ${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+  const i=voices.findIndex(v=>v.voiceURI===S.voice);sel.value=i>=0?String(i):'';
+}
+$('voiceIn').addEventListener('change',e=>{const v=voices[Number(e.target.value)];S.voice=v&&e.target.value!==''?v.voiceURI:'';save()});
+const pickVoice=()=>voices.find(v=>v.voiceURI===S.voice)||voices.find(v=>v.lang==='en-US'&&v.localService)||voices.find(v=>v.lang==='en-US')||null;
+const clipPath=(pack,kind,i)=>pack==='pet'?`v/pet-${S.pet}-${kind}-${i}.mp3`:`v/${pack}-${kind}-${i}.mp3`;
+function line(kind){
+  let pack=S.pack;
+  if(pack==='mix')pack=['coach','roast','harsh','rude','calm','pet'][Math.floor(Math.random()*6)];
+  if(pack==='custom'){
+    curPack='coach';
+    const c=S.custom.split('\n').map(x=>x.trim()).filter(Boolean);
+    if(['warn','repeat','left'].includes(kind)&&c.length){
+      let t=c[Math.floor(Math.random()*c.length)];
+      if(c.length>1&&t===lastLine)t=c[(c.indexOf(t)+1)%c.length];
+      lastLine=t;return{text:t,src:null};
+    }
+    pack='coach';
+  }
+  curPack=pack;
+  const list=LINES[pack][kind]||LINES.coach[kind];
+  let i=Math.floor(Math.random()*list.length);
+  if(list.length>1&&list[i]===lastLine)i=(i+1)%list.length;
+  const raw=list[i],n=S.name.trim();lastLine=raw;
+  const text=(n?raw.replace(/\{n\}/g,n):raw.replace(/,?\s?\{n\}/g,'')).replace(/\{p\}/g,S.pet);
+  const src=!raw.includes('{n}')||n==='Sonny'?clipPath(pack,kind,i):null;
+  return{text,src};
+}
+const setSession=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+function unlockAudio(){
+  try{
+    if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(C)actx=new C()}
+    if(actx){
+      if(actx.state!=='running')actx.resume().catch(()=>{});
+      const b=actx.createBuffer(1,1,22050),x=actx.createBufferSource();x.buffer=b;x.connect(actx.destination);x.start(0);
+    }
+  }catch(e){}
+  try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}
+}
+function loadClip(src){
+  if(clips.has(src))return clips.get(src);
+  const p=fetch(src).then(r=>{if(!r.ok)throw new Error('missing');return r.arrayBuffer()})
+    .then(b=>new Promise((res,rej)=>actx.decodeAudioData(b,res,rej)));
+  p.catch(()=>clips.delete(src));
+  clips.set(src,p);return p;
+}
+function preloadClips(){
+  if(S.voice!==''||!actx)return;
+  const packs=S.pack==='mix'?Object.keys(LINES):[S.pack==='custom'?'coach':S.pack];
+  for(const p of packs)for(const k in LINES[p])LINES[p][k].forEach((_,i)=>loadClip(clipPath(p,k,i)).catch(()=>{}));
+}
+function stopVoice(){try{if(curSrc){curSrc.stop();curSrc=null}}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
+async function say(l){
+  if(!l)return;
+  stopVoice();
+  const tok=++sayTok;
+  if(S.voice===''&&l.src&&actx){
+    try{
+      const buf=await loadClip(l.src);
+      if(tok!==sayTok)return;
+      if(actx.state!=='running')await actx.resume().catch(()=>{});
+      if(actx.state!=='running')throw new Error('suspended');
+      setSession('transient');
+      const x=actx.createBufferSource();x.buffer=buf;x.connect(actx.destination);x.start(0);curSrc=x;
+      x.onended=()=>{if(curSrc===x)curSrc=null};
+      return;
+    }catch(e){if(tok!==sayTok)return}
+  }
+  tts(l.text);
+}
+function tts(text){
+  try{
+    if(!('speechSynthesis' in window)||!text)return;
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text),p=PACK_VOICE[curPack]||{},v=pickVoice();
+    if(v)u.voice=v;
+    u.rate=p.rate||1;u.pitch=p.pitch||1;u.volume=1;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+document.addEventListener('pointerdown',()=>{try{if(actx&&actx.state!=='running')actx.resume().catch(()=>{})}catch(e){}},true);
+$('preview').onclick=()=>{unlockAudio();say(line('warn'))};
+
+// ---------- sound (built in memory, nothing downloads) ----------
+function wav(sec,fn,sr=16000){
+  const n=Math.floor(sec*sr),b=new ArrayBuffer(44+n*2),v=new DataView(b);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,fn(i/sr,sr)));v.setInt16(44+i*2,s*32000,true)}
+  const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));a.preload='auto';return a;
+}
+const chime=(t,period,amp)=>{const p=t%period;let s=0;if(p<1.2)s+=Math.sin(2*Math.PI*1318.5*p)*Math.exp(-p*5);const q=p-.22;if(q>0&&q<1.2)s+=Math.sin(2*Math.PI*1760*q)*Math.exp(-q*5);return s*amp*.6};
+function sirenFn(){let ph=0;return(t,sr)=>{const f=750+650*(.5-.5*Math.cos(Math.PI*t));ph+=2*Math.PI*f/sr;return Math.max(-1,Math.min(1,Math.sin(ph)*2.2))}}
+// home track: chimes for the warning seconds, then siren. library track: soft chimes only
+let track=null,trackKey='',trackW=0;
+function buildTrack(place,W){
+  const key=place+W;if(track&&key===trackKey)return;
+  if(track){try{track.pause();URL.revokeObjectURL(track.src)}catch(e){}}
+  if(place==='home'){const sf=sirenFn();track=wav(W+120,(t,sr)=>t<W?chime(t,2,1):sf(t-W,sr)*Math.min(1,(t-W)*20))}
+  else track=wav(30,t=>chime(t,3,.45));
+  track.loop=true;trackKey=key;trackW=place==='home'?W:0;
+}
+function prime(){
+  const a=track;if(!a)return;
+  a.muted=true;
+  try{const p=a.play();if(p&&p.then)p.then(()=>{a.pause();a.currentTime=0;a.muted=false}).catch(()=>{a.muted=false})}catch(e){a.muted=false}
+}
+function playAway(){if(!track)return;setSession('playback');try{track.muted=false;track.currentTime=0;track.play().catch(()=>{})}catch(e){}}
+function playSiren(){if(!track||!X||X.place!=='home')return;setSession('playback');try{track.muted=false;if(track.paused||track.currentTime<trackW)track.currentTime=trackW;track.play().catch(()=>{})}catch(e){}}
+function stopAudio(){try{if(track){track.pause();track.currentTime=0}}catch(e){}}
+
+let wake=null;
+const lockOn=async()=>{try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}}catch(e){}};
+const lockOff=()=>{try{if(wake)wake.release()}catch(e){}wake=null};
+
+// ---------- session ----------
+let st='setup',X=null,away=false,awayAt=0,lastT=Date.now(),warnEnd=0,nextNag=0,countEnd=0,afterCount=null,tickN=0,sensorCheck=null;
+let base=null,calib=[],ema=null,rotE=0,devE=0,hits=0,stillSince=0,lastMotion=0;
+const show=s=>{st=s;document.body.dataset.s=s;window.scrollTo(0,0)};
+const syncSess=()=>{document.body.classList.toggle('insess',!!X);document.body.dataset.place=X?X.place:S.place};
+const saveX=()=>{try{if(X)localStorage.setItem('handsoff_active',JSON.stringify(X))}catch(e){}};
+const clearActive=()=>{try{localStorage.removeItem('handsoff_active')}catch(e){}};
+function askMotion(){
+  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')return DeviceMotionEvent.requestPermission().catch(()=>'denied');
+  return Promise.resolve('granted');
+}
+const blocked='Motion access was blocked. Reload the page and tap Allow. If it does not ask, fully close Safari and try again.';
+
+$('go').onclick=async()=>{
+  if(S.pin.length<4)return;
+  const pp=askMotion();
+  unlockAudio();buildTrack(S.place,S.warn);prime();preloadClips();say(line('start'));
+  if(await pp!=='granted'){msg(blocked);return}
+  lockOn();X=null;syncSess();
+  startCount(S.delay*1000,beginSession);
+};
+$('cancel').onclick=()=>{lockOff();stopVoice();show('setup')};
+
+function startCount(ms,then){countEnd=Date.now()+ms;afterCount=then;$('cn').textContent=Math.ceil(ms/1000);show('count')}
+
+function beginSession(){
+  const now=Date.now();
+  X={v:1,id:now.toString(36),start:now,end:null,mode:S.mode,place:S.place,pack:S.pack,warnSec:S.warn,delay:S.delay,sens:S.sens,
+    plannedMin:S.mode==='timer'?S.len:S.mode==='pomodoro'?S.pf*S.pr:null,
+    pomo:S.mode==='pomodoro'?{focus:S.pf,brk:S.pb,rounds:S.pr}:null,
+    round:1,phase:'focus',phaseEnd:S.mode==='pomodoro'?now+S.pf*60000:null,
+    acc:{focus:0,brk:0,off:0},pickups:0,left:0,pickupStart:null,pickupType:null,events:[],endedEarly:false,lastTick:now};
+  lastT=now;syncSess();arm();
+}
+function arm(){
+  base=null;calib=[];hits=0;lastMotion=0;
+  $('fst').textContent='Hold still, calibrating';$('mt').style.width='0';
+  show('focus');saveX();
+  clearTimeout(sensorCheck);
+  sensorCheck=setTimeout(()=>{if(st==='focus'&&!lastMotion)$('fst').textContent='No motion sensor found. Open this page on your phone.'},2500);
+}
+function bucket(){
+  if(X.pickupStart)return 'off';
+  if(st==='focus')return 'focus';
+  if(st==='break'||st==='count'||(st==='resume'&&X.phase==='break'))return 'brk';
+  return 'off';
+}
+function closePickup(){
+  if(!X||!X.pickupStart)return;
+  const now=Date.now();
+  X.events.push({t:Math.round((X.pickupStart-X.start)/1000),type:X.pickupType,dur:Math.round((now-X.pickupStart)/1000)});
+  X.pickupStart=null;X.pickupType=null;
+}
+function pickup(){
+  if(!X||st!=='focus')return;
+  const now=Date.now();
+  X.pickups++;X.pickupStart=now;X.pickupType='pickup';
+  warnEnd=now+X.warnSec*1000;nextNag=now+7000;stillSince=0;
+  show('warn');$('wn').textContent=X.warnSec;say(line('warn'));saveX();
+}
+function resolve(){closePickup();stopAudio();if(ema)base=ema.slice();hits=0;show('focus');say(line('good'));saveX()}
+function alarm(){if(!X||X.place!=='home')return;show('alarm');stillSince=0;playSiren()}
+function startBreak(){closePickup();stopAudio();X.phase='break';X.phaseEnd=Date.now()+X.pomo.brk*60000;show('break');say(line('brk'));saveX()}
+function endBreak(){
+  const over=Date.now()-X.phaseEnd;
+  if(over>15000)X.events.push({t:Math.round((X.phaseEnd-X.start)/1000),type:'late',dur:Math.round(over/1000)});
+  say(line('back'));
+  startCount(X.delay*1000,()=>{X.phase='focus';X.round++;X.phaseEnd=Date.now()+X.pomo.focus*60000;arm()});
+  saveX();
+}
+$('skip').onclick=()=>{if(X&&st==='break'){X.phaseEnd=Date.now();tick()}};
+
+function finish(early){
+  if(!X)return;
+  closePickup();stopAudio();stopVoice();
+  closePin();
+  X.end=Date.now();X.endedEarly=early;
+  const s=X;X=null;away=false;
+  logSession(s);clearActive();syncSess();renderSummary(s);show('summary');lockOff();
+  if(!early)say(line('done'));
+}
+function endEarly(){tick();if(X)finish(true)}
+
+function tick(){
+  const now=Date.now();
+  if(X&&['focus','warn','alarm','break','count','resume'].includes(st)){
+    const dt=Math.max(0,now-lastT);
+    if((st==='break'||st==='resume'&&X.phase==='break')&&now>X.phaseEnd){const cut=Math.max(0,Math.min(dt,X.phaseEnd-lastT));X.acc.brk+=cut;X.acc.off+=dt-cut}
+    else X.acc[bucket()]+=dt;
+    X.lastTick=now;
+  }
+  lastT=now;
+  if(st==='count'){
+    $('cn').textContent=Math.max(1,Math.ceil((countEnd-now)/1000));
+    if(now>=countEnd&&afterCount){const f=afterCount;afterCount=null;f();return}
+  }
+  if(!X)return;
+  if(!document.hidden&&['focus','warn','alarm'].includes(st)){
+    if(X.mode==='timer'&&now>=X.start+X.plannedMin*60000)return finish(false);
+    if(X.mode==='pomodoro'&&X.phase==='focus'&&now>=X.phaseEnd){if(X.round>=X.pomo.rounds)return finish(false);return startBreak()}
+  }
+  if(st==='break'&&!document.hidden&&now>=X.phaseEnd)return endBreak();
+  if(st==='warn'&&!document.hidden){
+    if(X.place==='home'){$('wn').textContent=Math.max(0,Math.ceil((warnEnd-now)/1000));if(now>=warnEnd)alarm()}
+    else if(now>=nextNag){nextNag=now+7000;say(line('repeat'))}
+  }
+  render(now);
+  if(++tickN%8===0)saveX();
+}
+
+const clock=(ms,up)=>{ms=Math.max(0,ms);const s=up?Math.ceil(ms/1000):Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${p2(m)}:${p2(x)}`:`${m}:${p2(x)}`};
+const dur=ms=>{const s=Math.round(ms/1000);if(s<60)return s+'s';const m=Math.floor(s/60);if(m<60)return m+'m';return Math.floor(m/60)+'h '+p2(m%60)+'m'};
+function render(now){
+  if(st==='focus'||st==='warn'||st==='alarm'){
+    let rem=null,prog,lab;
+    if(X.mode==='timer'){rem=X.start+X.plannedMin*60000-now;prog=1-rem/(X.plannedMin*60000);lab=`Timer · ${X.plannedMin} min`}
+    else if(X.mode==='pomodoro'){rem=X.phaseEnd-now;prog=1-rem/(X.pomo.focus*60000);lab=`Round ${X.round} of ${X.pomo.rounds} · focus`}
+    else{prog=((now-X.start)%3600000)/3600000;lab='Open-ended'}
+    $('ft').textContent=rem==null?clock(now-X.start,false):clock(rem,true);
+    $('prog').style.strokeDashoffset=String(289.03*(1-Math.max(0,Math.min(1,prog))));
+    $('fl').textContent=lab;
+    $('fs').textContent=`${X.pickups} ${X.pickups===1?'pickup':'pickups'} · ${dur(X.acc.off)} off task`;
+  }else if(st==='break'){
+    $('bt').textContent=clock(X.phaseEnd-now,true);
+    $('bl').textContent=`Round ${X.round} of ${X.pomo.rounds} done`;
+  }
+}
+
+// ---------- motion ----------
+const ang=(a,b)=>{const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2],m=Math.hypot(a[0],a[1],a[2])*Math.hypot(b[0],b[1],b[2]);return m?Math.acos(Math.max(-1,Math.min(1,d/m)))*57.3:180};
+addEventListener('devicemotion',e=>{
+  const g=e.accelerationIncludingGravity;
+  if(!g||g.x==null)return;
+  lastMotion=Date.now();
+  const v=[g.x,g.y,g.z],r=e.rotationRate||{},rot=Math.hypot(r.alpha||0,r.beta||0,r.gamma||0);
+  if(!ema)ema=v.slice();
+  for(let i=0;i<3;i++)ema[i]+=(v[i]-ema[i])*.15;
+  rotE+=(rot-rotE)*.15;
+  devE+=(Math.hypot(v[0]-ema[0],v[1]-ema[1],v[2]-ema[2])-devE)*.15;
+  if(document.hidden||!X)return;
+  if(st==='focus'){
+    if(!base){
+      calib.push(v);
+      if(calib.length>=30){base=[0,1,2].map(i=>calib.reduce((s,x)=>s+x[i],0)/calib.length);$('fst').textContent='Locked in'}
+      return;
+    }
+    const t=TH[X.sens]||TH.med,lvl=Math.max(Math.hypot(ema[0]-base[0],ema[1]-base[1],ema[2]-base[2])/t.a,rotE/t.r);
+    $('mt').style.width=Math.min(100,lvl*100)+'%';
+    if(lvl>1){if(++hits>=3)pickup()}else hits=0;
+  }else if(st==='warn'||st==='alarm'){
+    const rest=devE<.35&&rotE<6&&(!base||ang(ema,base)<25||Math.abs(ema[2])>9);
+    if(rest){if(!stillSince)stillSince=Date.now();else if(Date.now()-stillSince>1500)resolve()}
+    else stillSince=0;
+  }
+});
+
+// leaving the page (home button, app switcher, side button) counts as a pickup
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    if(!X||!['focus','warn','alarm'].includes(st))return;
+    tick();
+    away=true;awayAt=Date.now();X.left++;
+    if(!X.pickupStart){X.pickups++;X.pickupStart=awayAt}
+    X.pickupType='left';
+    playAway();saveX();
+  }else{
+    if(X)lockOn();
+    if(!away)return;
+    away=false;tick();stopAudio();
+    if(!X||!['focus','warn','alarm'].includes(st))return;
+    stillSince=0;
+    if(X.place==='home'&&Date.now()-awayAt>=X.warnSec*1000){alarm();return}
+    warnEnd=awayAt+X.warnSec*1000;nextNag=Date.now()+7000;
+    show('warn');say(line('left'));
+  }
+});
+
+// ---------- resume after reload ----------
+function loadActive(){
+  let a=null;try{a=JSON.parse(localStorage.getItem('handsoff_active')||'null')}catch(e){}
+  if(!a||!a.start)return;
+  X=a;syncSess();
+  if(Date.now()-X.lastTick>3*3600000){
+    X.end=X.lastTick;X.endedEarly=true;X.abandoned=true;closePickupAt(X.lastTick);
+    logSession(X);clearActive();X=null;syncSess();msg('Your last session was left open, so it was saved and closed.');return;
+  }
+  const onBreak=X.mode==='pomodoro'&&X.phase==='break';
+  if(!onBreak&&!X.pickupStart){X.pickups++;X.left++;X.pickupStart=X.lastTick;X.pickupType='left'}
+  lastT=X.lastTick;show('resume');tick();
+  if(X&&X.mode==='timer'&&Date.now()>=X.start+X.plannedMin*60000)finish(false);
+}
+function closePickupAt(t){if(X.pickupStart){X.events.push({t:Math.round((X.pickupStart-X.start)/1000),type:X.pickupType,dur:Math.round((t-X.pickupStart)/1000)});X.pickupStart=null}}
+$('resumeBtn').onclick=async()=>{
+  if(!X)return show('setup');
+  const pp=askMotion();
+  unlockAudio();buildTrack(X.place,X.warnSec);prime();preloadClips();say(line('left'));
+  if(await pp!=='granted'){$('resume').querySelector('p').textContent=blocked;return}
+  lockOn();
+  if(X.mode==='pomodoro'&&X.phase==='break'){if(Date.now()<X.phaseEnd)return show('break');return endBreak()}
+  startCount(X.delay*1000,()=>{closePickup();arm()});
+};
+
+// ---------- PIN ----------
+let entry='',holdIv=null;
+const dots=()=>{$('dots').innerHTML=Array.from({length:Math.max(4,S.pin.length)},(_,i)=>`<i class="${i<entry.length?'on':''}"></i>`).join('')};
+function openPin(){entry='';dots();document.body.classList.add('pin')}
+function closePin(){document.body.classList.remove('pin');clearInterval(holdIv);$('fbar').style.width='0'}
+document.querySelectorAll('.endbtn').forEach(b=>b.addEventListener('click',openPin));
+$('pinCancel').onclick=closePin;
+$('keys').innerHTML=['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button type="button" data-k="${k}" aria-label="${k==='⌫'?'Delete':k}">${k}</button>`:'<span></span>').join('');
+$('keys').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const k=b.dataset.k;
+  if(k==='⌫')entry=entry.slice(0,-1);else if(entry.length<S.pin.length)entry+=k;
+  dots();
+  if(S.pin&&entry.length===S.pin.length){
+    if(entry===S.pin){closePin();endEarly();return}
+    const d=$('dots');d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake');
+    entry='';setTimeout(dots,250);
+  }
+});
+const holdStop=()=>{clearInterval(holdIv);$('fbar').style.width='0'};
+$('forgot').addEventListener('pointerdown',()=>{
+  const t0=Date.now();clearInterval(holdIv);
+  holdIv=setInterval(()=>{const p=(Date.now()-t0)/10000;$('fbar').style.width=Math.min(100,p*100)+'%';if(p>=1){holdStop();closePin();endEarly()}},100);
+});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('forgot').addEventListener(ev,holdStop));
+
+// ---------- summary + history ----------
+const getLog=()=>{try{return JSON.parse(localStorage.getItem('handsoff_log')||'[]')}catch(e){return[]}};
+function logSession(s){
+  const rec={id:s.id,start:s.start,end:s.end,mode:s.mode,place:s.place,plannedMin:s.plannedMin,
+    rounds:s.pomo?s.pomo.rounds:null,roundReached:s.pomo?Math.min(s.round,s.pomo.rounds):null,
+    focusedSec:Math.round(s.acc.focus/1000),breakSec:Math.round(s.acc.brk/1000),offTaskSec:Math.round(s.acc.off/1000),
+    pickups:s.pickups,leftApp:s.left,endedEarly:!!s.endedEarly,abandoned:!!s.abandoned,events:s.events};
+  const log=getLog();log.push(rec);
+  try{localStorage.setItem('handsoff_log',JSON.stringify(log.slice(-1000)))}catch(e){}
+}
+function renderSummary(s){
+  const total=s.end-s.start,f=s.acc.focus,o=s.acc.off,b=s.acc.brk,score=f+o>0?Math.round(100*f/(f+o)):100;
+  $('sumTitle').textContent=s.abandoned?'Session closed':s.endedEarly?'Ended early':'Session done';
+  $('sumBig').textContent=dur(f);
+  const rows=[['Total time',dur(total)],['Focused',dur(f)]];
+  if(s.pomo)rows.push(['Breaks',dur(b)],['Rounds',`${Math.min(s.round,s.pomo.rounds)} of ${s.pomo.rounds}`]);
+  rows.push(['Off task',dur(o)],['Pickups',s.pickups],['Left the app',s.left],['Focus score',score+'%']);
+  $('sumRows').innerHTML=rows.map(([a,v])=>`<div class="kv"><span>${a}</span><b>${v}</b></div>`).join('');
+}
+const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MODE={timer:'Timer',pomodoro:'Pomodoro',open:'Open-ended'};
+function renderHist(){
+  const log=getLog(),days=[];
+  for(let i=6;i>=0;i--){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push(d)}
+  const weekStart=days[0].getTime();
+  const per=days.map(d=>{const k=dayKey(d.getTime()),ss=log.filter(r=>dayKey(r.start)===k);return{d,sec:ss.reduce((a,r)=>a+r.focusedSec,0)}});
+  const week=log.filter(r=>r.start>=weekStart),wSec=week.reduce((a,r)=>a+r.focusedSec,0),wPk=week.reduce((a,r)=>a+r.pickups,0);
+  const perHr=wSec>=600?(wPk/(wSec/3600)).toFixed(1):'-';
+  $('hTiles').innerHTML=[[dur(per[6].sec*1000),'focused today'],[dur(wSec*1000),'focused this week'],[perHr,'pickups per hour']].map(([v,l])=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
+  const max=Math.max(1800,...per.map(p=>p.sec));
+  $('hBars').innerHTML=per.map(p=>`<div class="bar"><span>${DOW[p.d.getDay()]}</span><i style="width:${p.sec?Math.max(2,100*p.sec/max):0}%"></i><b>${p.sec?dur(p.sec*1000):'-'}</b></div>`).join('');
+  const recent=log.slice(-20).reverse();
+  $('hList').innerHTML=recent.length?recent.map(r=>{const d=new Date(r.start);return `<div class="sess"><b>${DOW[d.getDay()]} ${d.getMonth()+1}/${d.getDate()}, ${d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} · ${MODE[r.mode]||''}</b><span class="mute">${dur(r.focusedSec*1000)} focused · ${r.pickups} ${r.pickups===1?'pickup':'pickups'} · ${dur(r.offTaskSec*1000)} off task${r.endedEarly?' · ended early':''}</span></div>`}).join(''):'<p class="mute">No sessions yet.</p>';
+  $('hClear').textContent='Clear history';
+}
+const exportJson=()=>JSON.stringify({app:'hands-off',version:1,exportedAt:new Date().toISOString(),sessions:getLog().map(r=>({...r,start:new Date(r.start).toISOString(),end:new Date(r.end).toISOString()}))},null,2);
+$('hCopy').onclick=()=>{
+  const j=exportJson(),b=$('hCopy');
+  const fallback=()=>{$('hOut').style.display='block';$('hOut').value=j;b.textContent='Copy blocked. Select the text below.'};
+  try{navigator.clipboard.writeText(j).then(()=>{b.textContent='Copied';setTimeout(()=>{b.textContent='Copy for Focus Pet'},2000)}).catch(fallback)}catch(e){fallback()}
+};
+$('hDown').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportJson()],{type:'application/json'}));
+  a.download='hands-off-sessions.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+};
+let clearArmed=0;
+$('hClear').onclick=()=>{
+  if(Date.now()-clearArmed<4000){try{localStorage.removeItem('handsoff_log')}catch(e){}clearArmed=0;renderHist();return}
+  clearArmed=Date.now();$('hClear').textContent='Tap again to clear everything';
+};
+const openHist=()=>{renderHist();show('history')};
+$('toHist').onclick=openHist;$('sumHist').onclick=openHist;
+$('hBack').onclick=()=>{show('setup');syncSetup()};
+$('sumDone').onclick=()=>{show('setup');syncSetup()};
+
+// ---------- start ----------
+$('pinIn').value=S.pin;$('nameIn').value=S.name;$('customIn').value=S.custom;
+syncSetup();
+loadVoices();if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=loadVoices;
+loadActive();
+setInterval(tick,250);
+addEventListener('pagehide',saveX);
+}
+</script>
+</body>
+</html>
