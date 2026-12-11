@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="Hands Off">
 <meta name="theme-color" content="#121316">
 <title>Hands Off</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <style>
 :root{--bg:#121316;--card:#1d1f24;--line:#2c2f36;--ink:#f5f5f3;--mute:#9b9ea6;--red:#ff3b30;--amber:#ff9f0a;--go:#30d158;color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -69,13 +72,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <div class="row custom"><label class="lbl" for="customIn">Your own lines, one per line</label><textarea id="customIn" class="field" rows="4" placeholder="Put it down, Sonny."></textarea><p class="mute small" style="margin:8px 0 0">Your lines are read by the phone voice. Everything else uses the Coach recordings.</p></div>
     <div class="row pet"><span class="lbl">Pet</span><div class="seg" data-k="pet"></div></div>
     <div class="row"><label class="lbl" for="nameIn">What it calls you</label><input id="nameIn" class="field" type="text" autocomplete="off" maxlength="30"><p class="mute small" style="margin:8px 0 0">The recorded voices say "Sonny". With a different name, lines that use it switch to the phone voice.</p></div>
-    <div class="row"><label class="lbl" for="voiceIn">Voice</label><select id="voiceIn" class="field"><option value="">Natural (recorded)</option></select><button class="btn" id="preview">Hear a sample</button></div>
+    <div class="row"><span class="lbl">Accent</span><div class="seg" data-k="accent"></div><p class="mute small" style="margin:8px 0 0">Australian works with every personality. The Aussie personality is always Australian.</p></div>
+    <div class="row"><label class="lbl" for="voiceIn">Voice</label><select id="voiceIn" class="field"><option value="">Natural (recorded)</option></select><button class="btn" id="preview">Hear a sample</button><button class="btn" id="saveVoices">Save these voices for offline</button></div>
   </div>
   <div class="card">
     <h2>Rules</h2>
     <div class="row"><span class="lbl">Sensitivity</span><div class="seg" data-k="sens"></div></div>
     <div class="row"><span class="lbl">Seconds to put it back before the alarm</span><div class="seg" data-k="warn"></div></div>
     <div class="row"><span class="lbl">Seconds to set it down at the start</span><div class="seg" data-k="delay"></div></div>
+    <div class="row"><span class="lbl">Daily goal</span><div class="seg" data-k="goal"></div></div>
+  </div>
+  <div class="card">
+    <h2>Focus Pet sync</h2>
+    <div class="row"><label class="lbl" for="fpCode">Sync code from Focus Pet</label><input id="fpCode" class="field" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="hs-…"><p class="mute small" style="margin:8px 0 0">Find it in Focus Pet → Phone tab → Hands Off. Finished sessions get sent over on their own.</p></div>
+    <div class="row"><p class="small" id="fpState" style="margin:0"></p><button class="btn" id="fpSync">Sync now</button></div>
   </div>
   <button class="btn" id="toHist">History</button>
   <p class="mute small" style="margin-top:14px">Change songs from Control Center without picking the phone up. Keep this page open and the volume up. If the voice is quiet or silent, turn off silent mode.</p>
@@ -166,7 +176,10 @@ body[data-s=alarm]{animation:flash .5s steps(1) infinite}
 </section>
 
 <style>
-.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.tile .goalbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
+.tile .goalbar i{display:block;height:100%;background:var(--go)}
+.bar i.short{background:#2f6b3f}
 .tile{background:var(--card);border-radius:14px;padding:12px}
 .tile b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
 .tile span{font-size:13px;color:var(--mute)}
@@ -184,9 +197,9 @@ body[data-s=alarm]{animation:flash .5s steps(1) infinite}
   <div class="bars" id="hBars"></div>
   <h2>Sessions</h2>
   <div id="hList"></div>
-  <h2>Focus Pet</h2>
-  <p class="mute small">Exports your sessions as a JSON file that Focus Pet can read once its import side is added.</p>
-  <button class="btn" id="hCopy">Copy for Focus Pet</button>
+  <h2>Export</h2>
+  <p class="mute small">Focus Pet gets your sessions on its own once the sync code is in. This file is a backup, and Focus Pet can import it with "Import a file…".</p>
+  <button class="btn" id="hCopy">Copy as text</button>
   <button class="btn" id="hDown">Download file</button>
   <textarea id="hOut" class="field" rows="5" readonly style="display:none;margin-top:10px"></textarea>
   <button class="btn" id="hClear">Clear history</button>
@@ -223,77 +236,25 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const p2=n=>String(n).padStart(2,'0');
 
-const S={pin:'',mode:'timer',len:60,pf:25,pb:5,pr:4,place:'home',pack:'coach',pet:'capybara',name:'Sonny',voice:'',custom:'',sens:'med',warn:10,delay:10};
+const S={pin:'',mode:'timer',len:60,pf:25,pb:5,pr:4,place:'home',pack:'coach',pet:'capybara',name:'Sonny',voice:'',custom:'',sens:'med',warn:10,delay:10,accent:'us',goal:120,fpCode:'',fpServer:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('handsoff')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('handsoff',JSON.stringify(S))}catch(e){}};
 
-const LINES={
-coach:{
-  start:["Alright {n}, phone down. Let's work.","Set it down. Clock starts soon.","Phone down, {n}. Time to lock in."],
-  warn:["Phone down, {n}. You've got work to do.","Hey. Put it back. Eyes on the work.","Not now. Set it down and get back in it.","Champions don't check their phone mid set. Put it down.","Focus, {n}. Phone on the desk."],
-  left:["You left the session. Put it down and get back to it.","Where'd you go? Phone down, now."],
-  repeat:["Still waiting. Phone down.","Put it down, {n}.","Come on. Desk. Now."],
-  good:["Good. Back to it.","That's it. Keep going.","Nice. Lock back in."],
-  brk:["Good work. Take a break, you earned it.","Break time. Stretch and drink some water."],
-  back:["Break's over. Phone down, let's go.","Back to work, {n}. Put it down."],
-  done:["Session done. Good work, {n}.","That's a wrap. Nice job today."]
-},
-roast:{
-  start:["Okay genius, let's see how long you last.","Phone down. Let's pretend you're a good student today."],
-  warn:["Instagram will survive without you. Your grade won't.","Wow, a whole few minutes of focus. New record.","Nobody texted you, {n}. Put it down.","Your notifications are not that interesting. Put it down.","The reels will still be there. Your GPA might not.","Bold move picking that up with work due."],
-  left:["Oh, you left? Shocking. Get back here.","Welcome back from your little vacation. Phone down."],
-  repeat:["Still holding it? Impressive commitment to failing.","Put. It. Down.","I can do this all day. Can your grades?"],
-  good:["Look at you, following basic instructions.","Wow. Growth.","Good. Now act like you're studying."],
-  brk:["Break time. Go ahead and doomscroll, I won't judge. Much.","You survived. Take five."],
-  back:["Break's over. Back to pretending you like this class.","Okay, playtime's over. Phone down."],
-  done:["Session over. Honestly, I didn't think you'd make it.","Done. Your future self says thanks."]
-},
-harsh:{
-  start:["Phone down. No excuses.","You said you'd study. Prove it."],
-  warn:["Put it down. Now.","This is exactly how you fall behind. Put it down.","No. Not right now. Desk.","You don't get to quit this early. Put it down.","Every minute on that phone is a minute you pay for later."],
-  left:["You walked away from your own session. Get back here.","Leaving doesn't count as studying. Phone down."],
-  repeat:["Down. Now.","I'm not asking again. Put it down.","Still holding it. Weak. Put it down."],
-  good:["Fine. Now stay focused.","Good. Don't do that again."],
-  brk:["Break. Not a second longer than the timer.","Take your break. Earned, barely."],
-  back:["Break's over. Phone down. Move.","Time's up. Back to work."],
-  done:["Session complete. That's the bare minimum. Do it again tomorrow.","Done. Don't celebrate yet."]
-},
-rude:{
-  start:["Ugh, fine. Phone down, you goblin.","Let's see how long that goldfish brain lasts."],
-  warn:["Put it down, you absolute goldfish.","Oh my god, again? Put it down.","Nobody cares about your feed. Put it down.","Seriously? Toddlers have a longer attention span. Put it down.","Put the phone down before I tell everyone your screen time.","Wow. Embarrassing. Put it down."],
-  left:["Oh, you just left? Rude. Get back here, loser.","Look who crawled back. Phone down."],
-  repeat:["Still? Unbelievable. Put it down.","Put it down, clown.","Hello? Anyone home? Phone. Down."],
-  good:["Finally. Was that so hard?","Wow, he can listen. Back to work."],
-  brk:["Break time. Go touch some grass.","Fine, take a break. Don't get used to it."],
-  back:["Break's over, clown. Phone down.","Get back to work, you gremlin."],
-  done:["Session over. Shocking, you actually did it.","Done. Don't let it go to your head."]
-},
-calm:{
-  start:["Okay {n}, set the phone down and settle in.","Phone down. Let's have a good session."],
-  warn:["Hey, phone down. Back to it.","Let's set that down and refocus.","Take a breath. Phone down.","You're doing fine. Just put it back."],
-  left:["Looks like you stepped away. Set it down when you're back.","Welcome back. Phone down and let's continue."],
-  repeat:["Whenever you're ready, phone down.","Set it down, {n}.","Back to the desk."],
-  good:["Thank you. Back to it.","Nice. Keep going.","Good. You've got this."],
-  brk:["Nice work. Enjoy your break.","Break time. Rest your eyes."],
-  back:["Break's over. Phone down when you're ready.","Let's get back to it, {n}."],
-  done:["Session done. Really nice work.","All done. Be proud of that."]
-},
-pet:{
-  start:["The {p} is ready to study with you. Phone down.","Phone down. The {p} is watching."],
-  warn:["The {p} saw that. Put it down.","The {p} is disappointed in you.","Put it down. The {p} is watching.","You're making the {p} sad. Phone down.","The {p} did not sign up for this. Phone down."],
-  left:["The {p} noticed you left. Get back here.","The {p} waited for you. Phone down."],
-  repeat:["The {p} is still waiting.","Phone down. Do it for the {p}.","The {p} is staring at you."],
-  good:["The {p} is proud of you.","Good. The {p} approves.","The {p} is happy again."],
-  brk:["Break time. The {p} is taking a nap too.","Nice work. The {p} says take a break."],
-  back:["Break's over. The {p} is back at the desk.","The {p} says it's time. Phone down."],
-  done:["Session done. The {p} is so proud of you.","All done. The {p} wants a treat."]
-}};
-const PACK_VOICE={coach:{rate:1.05,pitch:1},roast:{rate:1.05,pitch:1.15},harsh:{rate:.98,pitch:.75},rude:{rate:1.12,pitch:1.05},calm:{rate:.92,pitch:1},pet:{rate:1,pitch:1.35}};
+const LINES={"coach":{"start":["Alright {n}, phone down. Let's work.","Set it down. Clock starts soon.","Phone down, {n}. Time to lock in.","Clock's about to start. Get your mind right."],"warn":["Phone down, {n}. You've got work to do.","Hey. Put it back. Eyes on the work.","Not now. Set it down and get back in it.","Champions don't check their phone mid set. Put it down.","Focus, {n}. Phone on the desk.","Eyes up, {n}. Phone down.","That's not part of the game plan. Put it back.","Stay in it. Phone on the desk.","Discipline, {n}. Set it down.","Come on, you're better than this. Phone down."],"left":["You left the session. Put it down and get back to it.","Where'd you go? Phone down, now.","Back in the session. Phone down.","You stepped out. Set it down and finish strong."],"repeat":["Still waiting. Phone down.","Put it down, {n}.","Come on. Desk. Now.","Let's go. Phone down.","Waiting on you, {n}.","Desk. Phone. Now."],"good":["Good. Back to it.","That's it. Keep going.","Nice. Lock back in.","Good. Stay locked in.","There it is. Keep working."],"brk":["Good work. Take a break, you earned it.","Break time. Stretch and drink some water.","Take a breather. Shake it out."],"back":["Break's over. Phone down, let's go.","Back to work, {n}. Put it down.","Alright, back in. Phone down."],"done":["Session done. Good work, {n}.","That's a wrap. Nice job today.","Solid session, {n}. Same time tomorrow."]},
+"roast":{"start":["Okay genius, let's see how long you last.","Phone down. Let's pretend you're a good student today.","Let's see if you can beat your record of four minutes."],"warn":["Instagram will survive without you. Your grade won't.","Wow, a whole few minutes of focus. New record.","Nobody texted you, {n}. Put it down.","Your notifications are not that interesting. Put it down.","The reels will still be there. Your GPA might not.","Bold move picking that up with work due.","Breaking news. Your phone is still boring. Put it down.","Oh, a notification? From who, your screen time report?","You're not missing anything, {n}. Put it down.","Your textbook is getting jealous. Put it down.","Ah yes, the classic study method of not studying."],"left":["Oh, you left? Shocking. Get back here.","Welcome back from your little vacation. Phone down.","Look who's back. Phone down, genius.","Took a little field trip? Phone down."],"repeat":["Still holding it? Impressive commitment to failing.","Put. It. Down.","I can do this all day. Can your grades?","Any day now, {n}.","Still? Wow.","I've seen snails put a phone down faster."],"good":["Look at you, following basic instructions.","Wow. Growth.","Good. Now act like you're studying.","Look at that, a functioning adult.","Shocking. You actually listened."],"brk":["Break time. Go ahead and doomscroll, I won't judge. Much.","You survived. Take five.","Break time. Try not to make it a three hour one."],"back":["Break's over. Back to pretending you like this class.","Okay, playtime's over. Phone down.","Break's over, superstar. Phone down."],"done":["Session over. Honestly, I didn't think you'd make it.","Done. Your future self says thanks.","Done. Honestly impressive, for you."]},
+"harsh":{"start":["Phone down. No excuses.","You said you'd study. Prove it.","Clock starts now. No phone."],"warn":["Put it down. Now.","This is exactly how you fall behind. Put it down.","No. Not right now. Desk.","You don't get to quit this early. Put it down.","Every minute on that phone is a minute you pay for later.","Put it down. You know better.","Nobody's going to do this work for you. Phone down.","Is that worth your grade? Put it down.","You're wasting time you don't have. Down.","Stop. Phone on the desk."],"left":["You walked away from your own session. Get back here.","Leaving doesn't count as studying. Phone down.","You quit on yourself. Get back here.","That's how sessions fall apart. Phone down."],"repeat":["Down. Now.","I'm not asking again. Put it down.","Still holding it. Weak. Put it down.","Now.","Phone. Desk. Now.","I'll wait. You won't like it."],"good":["Fine. Now stay focused.","Good. Don't do that again.","Better. Keep it there.","Fine. Back to work."],"brk":["Break. Not a second longer than the timer.","Take your break. Earned, barely.","Break. Use it, don't waste it."],"back":["Break's over. Phone down. Move.","Time's up. Back to work.","Done resting. Phone down."],"done":["Session complete. That's the bare minimum. Do it again tomorrow.","Done. Don't celebrate yet.","Session's done. Do more tomorrow."]},
+"rude":{"start":["Ugh, fine. Phone down, you goblin.","Let's see how long that goldfish brain lasts.","Alright, nerd. Phone down."],"warn":["Put it down, you absolute goldfish.","Oh my god, again? Put it down.","Nobody cares about your feed. Put it down.","Seriously? Toddlers have a longer attention span. Put it down.","Put the phone down before I tell everyone your screen time.","Wow. Embarrassing. Put it down.","Put it down, you little gremlin.","Wow. Can't even last ten minutes. Embarrassing.","Who are you even texting? Put it down.","Put the phone down, clown.","Your brain is melting. Put it down."],"left":["Oh, you just left? Rude. Get back here, loser.","Look who crawled back. Phone down.","Oh great, you're back. Phone down, goober.","Did you get lost? Phone down."],"repeat":["Still? Unbelievable. Put it down.","Put it down, clown.","Hello? Anyone home? Phone. Down.","Down, goblin.","Are you serious right now?","Hello? Phone. Down. Now."],"good":["Finally. Was that so hard?","Wow, he can listen. Back to work.","Finally. Took you long enough.","Wow, a miracle."],"brk":["Break time. Go touch some grass.","Fine, take a break. Don't get used to it.","Go on, take a break. Don't do anything dumb."],"back":["Break's over, clown. Phone down.","Get back to work, you gremlin.","Break's over, nerd. Phone down."],"done":["Session over. Shocking, you actually did it.","Done. Don't let it go to your head.","Done. I guess you're not totally hopeless."]},
+"calm":{"start":["Okay {n}, set the phone down and settle in.","Phone down. Let's have a good session.","Let's take this one step at a time. Phone down."],"warn":["Hey, phone down. Back to it.","Let's set that down and refocus.","Take a breath. Phone down.","You're doing fine. Just put it back.","Gently, set it down.","No rush. Just put it back.","Let's come back to the work.","It can wait. Phone down.","You've got this. Set it down."],"left":["Looks like you stepped away. Set it down when you're back.","Welcome back. Phone down and let's continue.","Welcome back. Let's settle in again.","Take a breath and set the phone down."],"repeat":["Whenever you're ready, phone down.","Set it down, {n}.","Back to the desk.","Whenever you're ready.","Phone down, {n}. Then we keep going.","Easy does it. Back to the desk."],"good":["Thank you. Back to it.","Nice. Keep going.","Good. You've got this.","Lovely. Keep going.","Nice and steady."],"brk":["Nice work. Enjoy your break.","Break time. Rest your eyes.","Time for a break. Breathe a little."],"back":["Break's over. Phone down when you're ready.","Let's get back to it, {n}.","Ready when you are. Phone down."],"done":["Session done. Really nice work.","All done. Be proud of that.","Session done. Be kind to yourself tonight."]},
+"pet":{"start":["The {p} is ready to study with you. Phone down.","Phone down. The {p} is watching.","The {p} curled up next to your books. Phone down."],"warn":["The {p} saw that. Put it down.","The {p} is disappointed in you.","Put it down. The {p} is watching.","You're making the {p} sad. Phone down.","The {p} did not sign up for this. Phone down.","The {p} is giving you a look. Put it down.","Bad human. The {p} says put it down.","The {p} is pouting. Phone down.","If you put it down, the {p} gets a snack.","The {p} is hiding its face. Phone down."],"left":["The {p} noticed you left. Get back here.","The {p} waited for you. Phone down.","The {p} was guarding your desk. Come back.","The {p} missed you. Phone down."],"repeat":["The {p} is still waiting.","Phone down. Do it for the {p}.","The {p} is staring at you.","The {p} is tapping its foot.","The {p} won't stop staring.","Do it for the {p}, {n}."],"good":["The {p} is proud of you.","Good. The {p} approves.","The {p} is happy again.","The {p} is doing a happy dance.","The {p} gives you a high five."],"brk":["Break time. The {p} is taking a nap too.","Nice work. The {p} says take a break.","Break time. The {p} wants to play."],"back":["Break's over. The {p} is back at the desk.","The {p} says it's time. Phone down.","The {p} is ready to study again. Phone down."],"done":["Session done. The {p} is so proud of you.","All done. The {p} wants a treat.","The {p} says great job, {n}."]},
+"aussie":{"start":["Right, phone down, mate. Let's get into it.","Oi {n}, phone on the desk. Time to have a crack.","No worries, mate. Phone down and we'll knock this over."],"warn":["Oi! Put it down, mate.","Crikey, {n}, again? Phone down.","Fair dinkum, you've got the attention span of a galah. Put it down.","Strewth, mate. That phone's not going anywhere. Put it down.","Nah, nah, nah. Phone down, ya drongo.","Yeah nah, not right now, mate. Desk.","You won't pass by scrolling, mate. Put it down.","Oi, hands off, ya larrikin.","Mate. Seriously. Phone down.","Come on, {n}, have a go. Phone on the desk."],"left":["Oi, where'd ya go? Get back here, mate.","Went walkabout, did ya? Phone down.","Back already? Good. Phone down, mate."],"repeat":["Still waiting, mate.","Phone. Down. Mate.","Come on, {n}, she'll be right once it's on the desk.","Not gonna ask again, cobber.","Oi. Desk. Now."],"good":["Good on ya, mate.","Beauty. Back to it.","Too easy. Keep going.","Ripper. Lock back in."],"brk":["Smoko time. Grab a cuppa, you've earned it.","Break time, mate. Stretch the legs.","Righto, have a breather."],"back":["Righto, smoko's over. Phone down.","Back into it, mate. Phone on the desk.","Break's done, champ. Let's go."],"done":["Session done. Absolute legend, mate.","That's a wrap. Good on ya, {n}.","Done and dusted, mate. Ripper effort."]}};
+const PACK_VOICE={coach:{rate:1.05,pitch:1},roast:{rate:1.05,pitch:1.15},harsh:{rate:.98,pitch:.75},rude:{rate:1.12,pitch:1.05},calm:{rate:.92,pitch:1},pet:{rate:1,pitch:1.35},aussie:{rate:1.05,pitch:1}};
 const OPTS={
   mode:[['timer','Timer'],['pomodoro','Pomodoro'],['open','Open-ended']],
   len:[15,30,45,60,90,120],pf:[25,30,45,50],pb:[5,10,15],pr:[2,3,4,6],
   place:[['home','Home'],['library','Library']],
-  pack:[['coach','Coach'],['roast','Roast'],['harsh','Harsh'],['rude','Rude'],['calm','Calm'],['pet','Pet'],['mix','Mix'],['custom','Custom']],
+  pack:[['coach','Coach'],['roast','Roast'],['harsh','Harsh'],['rude','Rude'],['calm','Calm'],['aussie','Aussie'],['pet','Pet'],['mix','Mix'],['custom','Custom']],
+  accent:[['us','Default'],['au','Australian']],
+  goal:[[30,'30m'],[60,'1h'],[90,'1.5h'],[120,'2h'],[180,'3h'],[240,'4h']],
   pet:[['cat','Cat'],['puppy','Puppy'],['capybara','Capybara'],['bull','Bull'],['bear','Bear']],
   sens:[['low','Low'],['med','Medium'],['high','High']],
   warn:[5,10,15,20],delay:[5,10,20]
@@ -332,11 +293,14 @@ function loadVoices(){
   const i=voices.findIndex(v=>v.voiceURI===S.voice);sel.value=i>=0?String(i):'';
 }
 $('voiceIn').addEventListener('change',e=>{const v=voices[Number(e.target.value)];S.voice=v&&e.target.value!==''?v.voiceURI:'';save()});
-const pickVoice=()=>voices.find(v=>v.voiceURI===S.voice)||voices.find(v=>v.lang==='en-US'&&v.localService)||voices.find(v=>v.lang==='en-US')||null;
-const clipPath=(pack,kind,i)=>pack==='pet'?`v/pet-${S.pet}-${kind}-${i}.mp3`:`v/${pack}-${kind}-${i}.mp3`;
+const auNow=()=>S.accent==='au'||curPack==='aussie';
+const pickVoice=()=>voices.find(v=>v.voiceURI===S.voice)||(auNow()&&voices.find(v=>/^en[-_]AU/i.test(v.lang)))||voices.find(v=>v.lang==='en-US'&&v.localService)||voices.find(v=>v.lang==='en-US')||null;
+// default voices in v/, Australian ones in v/au/ (the Aussie personality only exists there)
+const clipPath=(pack,kind,i)=>(S.accent==='au'||pack==='aussie'?'v/au/':'v/')+(pack==='pet'?`pet-${S.pet}-${kind}-${i}.mp3`:`${pack}-${kind}-${i}.mp3`);
+const packClips=()=>{const packs=S.pack==='mix'?Object.keys(LINES):[S.pack==='custom'?'coach':S.pack];const out=[];for(const p of packs)for(const k in LINES[p])LINES[p][k].forEach((_,i)=>out.push(clipPath(p,k,i)));return out};
 function line(kind){
   let pack=S.pack;
-  if(pack==='mix')pack=['coach','roast','harsh','rude','calm','pet'][Math.floor(Math.random()*6)];
+  if(pack==='mix'){const all=['coach','roast','harsh','rude','calm','aussie','pet'];pack=all[Math.floor(Math.random()*all.length)]}
   if(pack==='custom'){
     curPack='coach';
     const c=S.custom.split('\n').map(x=>x.trim()).filter(Boolean);
@@ -376,9 +340,18 @@ function loadClip(src){
 }
 function preloadClips(){
   if(S.voice!==''||!actx)return;
-  const packs=S.pack==='mix'?Object.keys(LINES):[S.pack==='custom'?'coach':S.pack];
-  for(const p of packs)for(const k in LINES[p])LINES[p][k].forEach((_,i)=>loadClip(clipPath(p,k,i)).catch(()=>{}));
+  for(const c of packClips())loadClip(c).catch(()=>{});
 }
+// fetching the clips is enough: the service worker keeps a copy for when there's no signal
+$('saveVoices').onclick=async()=>{
+  const b=$('saveVoices'),list=packClips();let ok=0;
+  b.textContent='Saving…';
+  for(let i=0;i<list.length;i+=6){
+    const rs=await Promise.all(list.slice(i,i+6).map(u=>fetch(u).then(r=>r.ok).catch(()=>false)));
+    ok+=rs.filter(Boolean).length;b.textContent=`Saving… ${ok} of ${list.length}`;
+  }
+  b.textContent=ok===list.length?`Saved ${ok} voice lines for offline`:`Saved ${ok} of ${list.length}. Try again with better signal.`;
+};
 function stopVoice(){try{if(curSrc){curSrc.stop();curSrc=null}}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
 async function say(l){
   if(!l)return;
@@ -522,7 +495,7 @@ function finish(early){
   closePin();
   X.end=Date.now();X.endedEarly=early;
   const s=X;X=null;away=false;
-  logSession(s);clearActive();syncSess();renderSummary(s);show('summary');lockOff();
+  logSession(s);clearActive();syncSess();renderSummary(s);show('summary');lockOff();setTimeout(()=>syncFP(false),1500);
   if(!early)say(line('done'));
 }
 function endEarly(){tick();if(X)finish(true)}
@@ -689,11 +662,28 @@ function renderSummary(s){
   const rows=[['Total time',dur(total)],['Focused',dur(f)]];
   if(s.pomo)rows.push(['Breaks',dur(b)],['Rounds',`${Math.min(s.round,s.pomo.rounds)} of ${s.pomo.rounds}`]);
   rows.push(['Off task',dur(o)],['Pickups',s.pickups],['Left the app',s.left],['Focus score',score+'%']);
+  const g=goalInfo();
+  rows.push(['Today',`${dur(g.today*1000)} of ${goalLabel()}${g.today>=g.goal?' · goal hit':''}`],['Streak',`${g.streak} day${g.streak===1?'':'s'}`]);
   $('sumRows').innerHTML=rows.map(([a,v])=>`<div class="kv"><span>${a}</span><b>${v}</b></div>`).join('');
 }
 const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const MODE={timer:'Timer',pomodoro:'Pomodoro',open:'Open-ended'};
+// daily goal and streak: days in a row that hit the goal (today counts once it's hit)
+const goalLabel=()=>{const m=S.goal;return m%60?`${m}m`:`${m/60}h`};
+function goalInfo(){
+  const log=getLog(),per=new Map();
+  for(const r of log)per.set(dayKey(r.start),(per.get(dayKey(r.start))||0)+r.focusedSec);
+  const goal=S.goal*60,d=new Date();d.setHours(12,0,0,0);
+  const today=per.get(dayKey(d.getTime()))||0;
+  let streak=0;
+  for(let i=0;i<3650;i++){
+    const ok=(per.get(dayKey(d.getTime()))||0)>=goal;
+    if(ok)streak++;else if(i>0)break;
+    d.setDate(d.getDate()-1);
+  }
+  return{today,goal,streak};
+}
 function renderHist(){
   const log=getLog(),days=[];
   for(let i=6;i>=0;i--){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push(d)}
@@ -701,9 +691,15 @@ function renderHist(){
   const per=days.map(d=>{const k=dayKey(d.getTime()),ss=log.filter(r=>dayKey(r.start)===k);return{d,sec:ss.reduce((a,r)=>a+r.focusedSec,0)}});
   const week=log.filter(r=>r.start>=weekStart),wSec=week.reduce((a,r)=>a+r.focusedSec,0),wPk=week.reduce((a,r)=>a+r.pickups,0);
   const perHr=wSec>=600?(wPk/(wSec/3600)).toFixed(1):'-';
-  $('hTiles').innerHTML=[[dur(per[6].sec*1000),'focused today'],[dur(wSec*1000),'focused this week'],[perHr,'pickups per hour']].map(([v,l])=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
-  const max=Math.max(1800,...per.map(p=>p.sec));
-  $('hBars').innerHTML=per.map(p=>`<div class="bar"><span>${DOW[p.d.getDay()]}</span><i style="width:${p.sec?Math.max(2,100*p.sec/max):0}%"></i><b>${p.sec?dur(p.sec*1000):'-'}</b></div>`).join('');
+  const g=goalInfo(),pct=Math.min(100,Math.round(100*g.today/g.goal));
+  $('hTiles').innerHTML=[
+    [dur(g.today*1000),`of your ${goalLabel()} goal today`,`<div class="goalbar"><i style="width:${pct}%"></i></div>`],
+    [`${g.streak} day${g.streak===1?'':'s'}`,'streak hitting your goal',''],
+    [dur(wSec*1000),'focused this week',''],
+    [perHr,'pickups per hour','']
+  ].map(([v,l,x])=>`<div class="tile"><b>${v}</b><span>${l}</span>${x}</div>`).join('');
+  const max=Math.max(g.goal,...per.map(p=>p.sec));
+  $('hBars').innerHTML=per.map(p=>`<div class="bar"><span>${DOW[p.d.getDay()]}</span><i class="${p.sec>=g.goal?'':'short'}" style="width:${p.sec?Math.max(2,100*p.sec/max):0}%"></i><b>${p.sec?dur(p.sec*1000):'-'}</b></div>`).join('');
   const recent=log.slice(-20).reverse();
   $('hList').innerHTML=recent.length?recent.map(r=>{const d=new Date(r.start);return `<div class="sess"><b>${DOW[d.getDay()]} ${d.getMonth()+1}/${d.getDate()}, ${d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} · ${MODE[r.mode]||''}</b><span class="mute">${dur(r.focusedSec*1000)} focused · ${r.pickups} ${r.pickups===1?'pickup':'pickups'} · ${dur(r.offTaskSec*1000)} off task${r.endedEarly?' · ended early':''}</span></div>`}).join(''):'<p class="mute">No sessions yet.</p>';
   $('hClear').textContent='Clear history';
@@ -712,7 +708,7 @@ const exportJson=()=>JSON.stringify({app:'hands-off',version:1,exportedAt:new Da
 $('hCopy').onclick=()=>{
   const j=exportJson(),b=$('hCopy');
   const fallback=()=>{$('hOut').style.display='block';$('hOut').value=j;b.textContent='Copy blocked. Select the text below.'};
-  try{navigator.clipboard.writeText(j).then(()=>{b.textContent='Copied';setTimeout(()=>{b.textContent='Copy for Focus Pet'},2000)}).catch(fallback)}catch(e){fallback()}
+  try{navigator.clipboard.writeText(j).then(()=>{b.textContent='Copied';setTimeout(()=>{b.textContent='Copy as text'},2000)}).catch(fallback)}catch(e){fallback()}
 };
 $('hDown').onclick=()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportJson()],{type:'application/json'}));
@@ -723,17 +719,69 @@ $('hClear').onclick=()=>{
   if(Date.now()-clearArmed<4000){try{localStorage.removeItem('handsoff_log')}catch(e){}clearArmed=0;renderHist();return}
   clearArmed=Date.now();$('hClear').textContent='Tap again to clear everything';
 };
+// ---------- Focus Pet sync ----------
+// each finished session goes to a private ntfy topic (the sync code). Focus Pet answers on "<code>-ack"
+// with the ids it saved; anything without an answer gets sent again later.
+const saveLog=log=>{try{localStorage.setItem('handsoff_log',JSON.stringify(log.slice(-1000)))}catch(e){}};
+const fpServer=()=>(S.fpServer||'https://ntfy.sh').trim().replace(/\/+$/,'');
+const fpOk=c=>/^hs-[a-z0-9]{6,30}$/.test(c);
+let fpBusy=false,fpLinked=false;
+function fpStatus(extra){
+  const log=getLog(),done=log.filter(r=>r.acked).length;
+  $('fpState').textContent=!S.fpCode?'Not connected yet.':!fpOk(S.fpCode)?"That code doesn't look right. It starts with hs-.":`Focus Pet has ${done} of ${log.length} session${log.length===1?'':'s'}.${extra?' '+extra:''}`;
+}
+async function syncFP(manual){
+  if(fpBusy||!fpOk(S.fpCode))return fpStatus();
+  fpBusy=true;
+  const srv=fpServer(),code=S.fpCode,log=getLog(),now=Date.now();
+  let note='';
+  try{
+    const r=await fetch(`${srv}/${code}-ack/json?poll=1&since=48h`,{cache:'no-store'});
+    if(r.ok){
+      const ids=new Set();
+      for(const line of (await r.text()).split('\n')){
+        try{const m=JSON.parse(line);if(m.event!=='message')continue;const b=JSON.parse(m.message);if(b&&b.app==='hands-off-ack'&&Array.isArray(b.ids))b.ids.forEach(x=>ids.add(String(x)))}catch(e){}
+      }
+      for(const rec of log)if(ids.has(rec.id))rec.acked=true;
+    }
+    let sent=0;
+    for(const rec of log){
+      if(rec.acked||sent>=12)continue;
+      if(!manual&&rec.sentAt&&now-rec.sentAt<30*60000)continue;
+      const {acked,sentAt,...session}=rec;
+      session.events=(session.events||[]).slice(-80);
+      const res=await fetch(`${srv}/${code}`,{method:'POST',body:JSON.stringify({app:'hands-off',v:1,session})});
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      rec.sentAt=now;sent++;
+    }
+    note=sent?`Sent ${sent} just now.`:'';
+  }catch(e){note="Couldn't reach the sync server. It'll try again later."}
+  saveLog(log);fpBusy=false;fpStatus(note);
+}
+$('fpCode').addEventListener('change',e=>{S.fpCode=e.target.value.trim().toLowerCase();e.target.value=S.fpCode;save();fpStatus();if(fpOk(S.fpCode))syncFP(true)});
+$('fpSync').onclick=()=>{$('fpState').textContent='Syncing…';syncFP(true)};
+// a link from Focus Pet's QR code: #fp=<code>&srv=<server>
+(()=>{
+  const h=location.hash.slice(1);if(!h.startsWith('fp='))return;
+  const q=new URLSearchParams(h),c=(q.get('fp')||'').toLowerCase(),srv=q.get('srv')||'';
+  if(fpOk(c)){S.fpCode=c;if(/^https:\/\//.test(srv))S.fpServer=srv;save();fpLinked=true}
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+})();
+
 const openHist=()=>{renderHist();show('history')};
 $('toHist').onclick=openHist;$('sumHist').onclick=openHist;
 $('hBack').onclick=()=>{show('setup');syncSetup()};
 $('sumDone').onclick=()=>{show('setup');syncSetup()};
 
 // ---------- start ----------
-$('pinIn').value=S.pin;$('nameIn').value=S.name;$('customIn').value=S.custom;
+$('pinIn').value=S.pin;$('nameIn').value=S.name;$('customIn').value=S.custom;$('fpCode').value=S.fpCode;fpStatus();
+if(fpLinked)setTimeout(()=>msg('Focus Pet sync is set up.'),0);
 syncSetup();
 loadVoices();if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=loadVoices;
 loadActive();
+if(!X&&S.fpCode)setTimeout(()=>syncFP(false),3000);
 setInterval(tick,250);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 addEventListener('pagehide',saveX);
 }
 </script>
