@@ -1,7 +1,7 @@
 // Keeps Hands Off working with bad or no Wi-Fi.
 // The page: try the network first so updates show up, fall back to the saved copy.
 // Voice clips: saved the first time they're played (or with "Save these voices for offline").
-const APP = 'hands-off-app-v3';
+const APP = 'hands-off-app-v4';
 const VOICES = 'hands-off-voices-v1'; // bump this if a clip with the same name ever gets re-recorded
 const CORE = ['./', 'index.html', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

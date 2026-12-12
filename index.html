@@ -64,6 +64,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <div class="row pomo"><span class="lbl">Break (minutes)</span><div class="seg" data-k="pb"></div></div>
     <div class="row pomo"><span class="lbl">Rounds</span><div class="seg" data-k="pr"></div></div>
     <div class="row"><span class="lbl">Where are you?</span><div class="seg" data-k="place"></div><p class="mute small" id="placeNote" style="margin:8px 0 0"></p></div>
+    <div class="row" id="taskRow" hidden><label class="lbl" for="taskIn">Working on (from Focus Pet)</label><select id="taskIn" class="field"><option value="">Just studying</option></select></div>
     <div class="row"><label class="lbl" for="pinIn">PIN to end a session early (4 to 6 digits)</label><input id="pinIn" class="field" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••"></div>
   </div>
   <div class="card">
@@ -164,12 +165,17 @@ body[data-s=alarm]{animation:flash .5s steps(1) infinite}
 
 <style>
 .kv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+[hidden]{display:none!important}
+.sumtask{background:var(--card);border-radius:14px;padding:14px;margin:14px 0 6px;font-size:15px;font-weight:600}
+.sumtask .btn{margin-top:10px}
+.sumtask.done{color:var(--go)}
 .kv b{font-variant-numeric:tabular-nums}
 </style>
 <section id="summary">
   <h1 id="sumTitle" style="margin-top:5vh">Session done</h1>
   <div class="clock" id="sumBig" style="font-size:64px;margin-top:10px">0m</div>
   <p class="mute">focused</p>
+  <div id="sumTask" class="sumtask" hidden><span id="sumTaskT"></span><button class="btn solid" id="sumTaskB">Finished it ✓</button></div>
   <div id="sumRows"></div>
   <button class="btn solid" id="sumDone">Done</button>
   <button class="btn" id="sumHist">History</button>
@@ -448,7 +454,8 @@ function beginSession(){
     plannedMin:S.mode==='timer'?S.len:S.mode==='pomodoro'?S.pf*S.pr:null,
     pomo:S.mode==='pomodoro'?{focus:S.pf,brk:S.pb,rounds:S.pr}:null,
     round:1,phase:'focus',phaseEnd:S.mode==='pomodoro'?now+S.pf*60000:null,
-    acc:{focus:0,brk:0,off:0},pickups:0,left:0,pickupStart:null,pickupType:null,events:[],endedEarly:false,lastTick:now};
+    acc:{focus:0,brk:0,off:0},pickups:0,left:0,pickupStart:null,pickupType:null,events:[],endedEarly:false,lastTick:now,
+    task:pickedTask()};
   lastT=now;syncSess();arm();
 }
 function arm(){
@@ -651,7 +658,7 @@ function logSession(s){
   const rec={id:s.id,start:s.start,end:s.end,mode:s.mode,place:s.place,plannedMin:s.plannedMin,
     rounds:s.pomo?s.pomo.rounds:null,roundReached:s.pomo?Math.min(s.round,s.pomo.rounds):null,
     focusedSec:Math.round(s.acc.focus/1000),breakSec:Math.round(s.acc.brk/1000),offTaskSec:Math.round(s.acc.off/1000),
-    pickups:s.pickups,leftApp:s.left,endedEarly:!!s.endedEarly,abandoned:!!s.abandoned,events:s.events};
+    pickups:s.pickups,leftApp:s.left,endedEarly:!!s.endedEarly,abandoned:!!s.abandoned,events:s.events,task:s.task||null};
   const log=getLog();log.push(rec);
   try{localStorage.setItem('handsoff_log',JSON.stringify(log.slice(-1000)))}catch(e){}
 }
@@ -665,7 +672,20 @@ function renderSummary(s){
   const g=goalInfo();
   rows.push(['Today',`${dur(g.today*1000)} of ${goalLabel()}${g.today>=g.goal?' · goal hit':''}`],['Streak',`${g.streak} day${g.streak===1?'':'s'}`]);
   $('sumRows').innerHTML=rows.map(([a,v])=>`<div class="kv"><span>${a}</span><b>${v}</b></div>`).join('');
+  // worked on a Focus Pet task? check it off from here
+  const t=s.task;$('sumTask').hidden=!t;sumSessId=s.id;
+  if(t){$('sumTask').classList.toggle('done',!!t.done);$('sumTaskT').textContent=t.done?`✓ ${t.title} is checked off. Focus Pet gets it on the next sync.`:`Did you finish ${t.title}?`;$('sumTaskB').hidden=!!t.done}
 }
+let sumSessId=null;
+$('sumTaskB').onclick=()=>{
+  const log=getLog(),rec=log.find(r=>r.id===sumSessId);
+  if(!rec||!rec.task)return;
+  rec.task.done=true;rec.acked=false;rec.sentAt=0; // send it again with the task marked done
+  saveLog(log);
+  const cached=getTasks();setTasksCache(cached.filter(x=>x.id!==rec.task.id));renderTaskPicker();
+  $('sumTask').classList.add('done');$('sumTaskT').textContent=`✓ ${rec.task.title} is checked off. Focus Pet gets it on the next sync.`;$('sumTaskB').hidden=true;
+  syncFP(true);
+};
 const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const MODE={timer:'Timer',pomodoro:'Pomodoro',open:'Open-ended'};
@@ -730,6 +750,31 @@ function fpStatus(extra){
   const log=getLog(),done=log.filter(r=>r.acked).length;
   $('fpState').textContent=!S.fpCode?'Not connected yet.':!fpOk(S.fpCode)?"That code doesn't look right. It starts with hs-.":`Focus Pet has ${done} of ${log.length} session${log.length===1?'':'s'}.${extra?' '+extra:''}`;
 }
+// ---------- tasks from Focus Pet ----------
+// Focus Pet posts your open tasks to "<code>-tasks"; the newest message is the list
+const getTasks=()=>{try{const j=JSON.parse(localStorage.getItem('handsoff_tasks')||'{}');return Array.isArray(j.tasks)?j.tasks:[]}catch(e){return []}};
+const setTasksCache=tasks=>{try{localStorage.setItem('handsoff_tasks',JSON.stringify({at:Date.now(),tasks}))}catch(e){}};
+function pickedTask(){const id=$('taskIn').value;if(!id)return null;const t=getTasks().find(x=>x.id===id);return t?{id:t.id,title:t.title,done:false}:null}
+function renderTaskPicker(){
+  const tasks=getTasks(),sel=$('taskIn'),keep=sel.value;
+  $('taskRow').hidden=!fpOk(S.fpCode)||!tasks.length;
+  sel.innerHTML='<option value="">Just studying</option>'+tasks.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
+  if(tasks.some(t=>t.id===keep))sel.value=keep;
+}
+async function loadTasks(){
+  if(!fpOk(S.fpCode))return renderTaskPicker();
+  try{
+    const r=await fetch(`${fpServer()}/${S.fpCode}-tasks/json?poll=1&since=24h`,{cache:'no-store'});
+    if(r.ok){
+      let latest=null;
+      for(const line of (await r.text()).split('\n')){
+        try{const m=JSON.parse(line);if(m.event!=='message')continue;const b=JSON.parse(m.message);if(b&&b.app==='focus-pet-tasks'&&Array.isArray(b.tasks)&&(!latest||b.at>latest.at))latest=b}catch(e){}
+      }
+      if(latest)setTasksCache(latest.tasks.filter(t=>t&&t.id&&t.title).slice(0,20).map(t=>({id:String(t.id).slice(0,40),title:String(t.title).slice(0,70)})));
+    }
+  }catch(e){}
+  renderTaskPicker();
+}
 async function syncFP(manual){
   if(fpBusy||!fpOk(S.fpCode))return fpStatus();
   fpBusy=true;
@@ -758,7 +803,7 @@ async function syncFP(manual){
   }catch(e){note="Couldn't reach the sync server. It'll try again later."}
   saveLog(log);fpBusy=false;fpStatus(note);
 }
-$('fpCode').addEventListener('change',e=>{S.fpCode=e.target.value.trim().toLowerCase();e.target.value=S.fpCode;save();fpStatus();if(fpOk(S.fpCode))syncFP(true)});
+$('fpCode').addEventListener('change',e=>{S.fpCode=e.target.value.trim().toLowerCase();e.target.value=S.fpCode;save();fpStatus();if(fpOk(S.fpCode)){syncFP(true);loadTasks()}});
 $('fpSync').onclick=()=>{$('fpState').textContent='Syncing…';syncFP(true)};
 // a link from Focus Pet's QR code: #fp=<code>&srv=<server>
 (()=>{
@@ -780,6 +825,8 @@ syncSetup();
 loadVoices();if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=loadVoices;
 loadActive();
 if(!X&&S.fpCode)setTimeout(()=>syncFP(false),3000);
+renderTaskPicker();if(!X&&S.fpCode)setTimeout(loadTasks,1200);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!X&&st==='setup')loadTasks()});
 setInterval(tick,250);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 addEventListener('pagehide',saveX);
